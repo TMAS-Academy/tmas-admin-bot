@@ -5,6 +5,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 from commands.complete_task import CompleteTask
 from commands.create_project import CreateProject
 from commands.create_task import CreateTask
+from commands.edit_task import EditTask
 from commands.log_hours import LogHours
 from commands.my_hours import MyHours
 from commands.my_tasks import MyTasks
@@ -221,6 +222,45 @@ class CommandTests(unittest.IsolatedAsyncioTestCase):
         sent = ok_interaction.response.send_message.call_args.args[0]
         self.assertIn("**Priority:** High", sent)
         self.assertIn("**Estimated Hours:** 3.5 hours", sent)
+
+    async def test_edit_task_partial_update_and_reassignment(self):
+        pool, db = make_pool_and_db()
+        db.fetchrow.return_value = {"id": 7}
+        cog = EditTask(MagicMock())
+        interaction = make_interaction()
+        with patch("commands.edit_task.get_pool", return_value=pool):
+            await cog.edit_task.callback(
+                cog, interaction, 7, title="  Sam's report  ",
+                assignee=MagicMock(id=42), estimated_hours=2.5,
+            )
+        sql, *values = db.fetchrow.call_args.args
+        self.assertEqual(values, [7, "Sam's report", 42, 2.5])
+        self.assertIn("title = $2, assignee_id = $3, estimated_hours = $4", sql)
+        self.assertIn("WHERE id = $1", sql)
+        self.assertNotIn("deadline", sql)
+        self.assertIn("2.5", interaction.response.send_message.call_args.args[0])
+
+    async def test_edit_task_rejects_invalid_changes(self):
+        cog = EditTask(MagicMock())
+        for fields in ({}, {"title": " "}, {"priority": "Urgent"},
+                       {"deadline": "2026-02-30"}, {"estimated_hours": 0},
+                       {"estimated_hours": float("nan")}):
+            with self.subTest(fields=fields), patch("commands.edit_task.get_pool") as pool:
+                interaction = make_interaction()
+                await cog.edit_task.callback(cog, interaction, 7, **fields)
+                pool.assert_not_called()
+                self.assertTrue(interaction.response.send_message.call_args.kwargs["ephemeral"])
+
+    async def test_edit_task_missing_id(self):
+        pool, db = make_pool_and_db()
+        db.fetchrow.return_value = None
+        cog = EditTask(MagicMock())
+        interaction = make_interaction()
+        with patch("commands.edit_task.get_pool", return_value=pool):
+            await cog.edit_task.callback(cog, interaction, 99, deadline="2026-12-13")
+        interaction.response.send_message.assert_awaited_once_with(
+            "Task #99 does not exist.", ephemeral=True
+        )
 
     async def test_task_view_found_and_missing(self) -> None:
         pool, db = make_pool_and_db()

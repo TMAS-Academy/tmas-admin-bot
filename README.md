@@ -14,6 +14,7 @@ The bot currently provides eleven slash commands:
 | `/projects` | Lists all projects stored in the database. |
 | `/project` | Displays project details, task counts, and logged volunteer hours. |
 | `/create-task` | Creates and assigns a task with priority and optional deadline or estimate. |
+| `/edit-task` | Updates only the supplied title, description, assignee, priority, deadline or estimated hours for a task ID. |
 | `/task` | Displays full details, status, and timestamps for a specific task. |
 | `/task-status` | Updates a task's workflow status and records or clears `completed_at`. |
 | `/complete-task` | Marks a task as completed and records its completion timestamp. |

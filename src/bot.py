@@ -16,6 +16,7 @@ EXTENSIONS: tuple[str, ...] = (
     "commands.projects",
     "commands.project",
     "commands.create_task",
+    "commands.edit_task",
     "commands.task",
     "commands.task_status",
     "commands.complete_task",
