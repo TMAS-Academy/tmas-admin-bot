@@ -1,5 +1,5 @@
 import unittest
-from datetime import datetime
+from datetime import UTC, datetime
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from commands.complete_task import CompleteTask
@@ -8,6 +8,7 @@ from commands.create_task import CreateTask
 from commands.log_hours import LogHours
 from commands.my_hours import MyHours
 from commands.my_tasks import MyTasks
+from commands.overdue_tasks import OverdueTasks
 from commands.project import Project
 from commands.project_hours import ProjectHours
 from commands.projects import Projects
@@ -317,6 +318,51 @@ class CommandTests(unittest.IsolatedAsyncioTestCase):
         with patch("commands.complete_task.get_pool", return_value=pool):
             await cog.complete_task.callback(cog, ok, 4)
         db.execute.assert_awaited_once()
+
+    async def test_overdue_cutoff_and_grouping(self):
+        import sqlite3
+        from datetime import timedelta
+
+        today = datetime.now(UTC).date()
+        yesterday = (today - timedelta(days=1)).isoformat()
+        pool, db = make_pool_and_db()
+        conn = sqlite3.connect(":memory:")
+        self.addCleanup(conn.close)
+        conn.executescript("""
+            CREATE TABLE projects(id, name);
+            INSERT INTO projects VALUES (1, 'Alpha'), (2, 'Beta');
+            CREATE TABLE tasks(id, project_id, title, assignee_id, deadline, status);
+        """)
+        conn.executemany("INSERT INTO tasks VALUES (?, ?, ?, 42, ?, ?)", [
+            (1, 1, "Late", yesterday, "Blocked"),
+            (2, 1, "Today", today.isoformat(), "In Progress"),
+            (3, 1, "Done", yesterday, "Completed"),
+            (4, 1, "Undated", None, "Not Started"),
+            (5, 2, "Other", yesterday, "In Progress"),
+        ])
+        db.fetch.side_effect = lambda sql, cutoff: conn.execute(sql, {"1": cutoff}).fetchall()
+        cog = OverdueTasks(MagicMock())
+        interaction = make_interaction()
+        with patch("commands.overdue_tasks.get_pool", return_value=pool):
+            await cog.overdue_tasks.callback(cog, interaction)
+        message = interaction.response.send_message.call_args.args[0]
+        self.assertIn("#1 Late", message)
+        self.assertLess(message.index("Alpha"), message.index("Beta"))
+        self.assertIn("#5 Other", message)
+        for title in ("Today", "Done", "Undated"):
+            self.assertNotIn(title, message)
+
+    async def test_overdue_empty_and_optional_reminder(self):
+        cog = OverdueTasks(MagicMock())
+        cog.channel_id = ""
+        await cog.cog_load()
+        self.assertFalse(cog.remind.is_running())
+        interaction = make_interaction()
+        with patch("commands.overdue_tasks.overdue_lines", return_value=[]):
+            await cog.overdue_tasks.callback(cog, interaction)
+        interaction.response.send_message.assert_awaited_once_with(
+            "No overdue tasks.", ephemeral=False
+        )
 
     async def test_my_tasks_filtering_and_empty_messages(self) -> None:
         pool, db = make_pool_and_db()

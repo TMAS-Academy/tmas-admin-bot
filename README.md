@@ -17,6 +17,7 @@ The bot currently provides eleven slash commands:
 | `/task` | Displays full details, status, and timestamps for a specific task. |
 | `/task-status` | Updates a task's workflow status and records or clears `completed_at`. |
 | `/complete-task` | Marks a task as completed and records its completion timestamp. |
+| `/overdue-tasks` | Groups open tasks due before today (UTC) by project. Set `OVERDUE_CHANNEL_ID` to a server text channel ID for a daily 09:00 UTC report when work is overdue. |
 | `/my-tasks` | Lists tasks assigned to you, sorted by priority and deadline. |
 | `/log-hours` | Records volunteer hours for a project, task, or both. |
 | `/my-hours` | Shows your logged volunteer hours grouped by project. |
